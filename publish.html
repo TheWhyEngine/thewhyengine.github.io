@@ -60,7 +60,7 @@
   $('login').onclick = function(){
     var state = Math.random().toString(36).slice(2) + Date.now().toString(36);
     sessionStorage.setItem('why_state', state);
-    location.href = 'https://www.tiktok.com/v2/auth/authorize/?' + new URLSearchParams({client_key: C.CLIENT_KEY, scope: C.SCOPES, response_type: 'code', redirect_uri: C.REDIRECT_URI, state: state});
+    location.href = 'https://www.tiktok.com/v2/auth/authorize/?' + new URLSearchParams({client_key: C.CLIENT_KEY, scope: (new URLSearchParams(location.search).get('test') === 'basic' ? 'user.info.basic' : C.SCOPES), response_type: 'code', redirect_uri: C.REDIRECT_URI, state: state});
   };
   $('logout').onclick = function(){ sessionStorage.removeItem('why_token'); location.reload(); };
 
