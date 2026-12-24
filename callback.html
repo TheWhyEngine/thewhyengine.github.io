@@ -1,0 +1,21 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signing in – The Why Engine Publisher</title><link rel="stylesheet" href="/style.css"><link rel="icon" href="/icon.png"></head><body><header><img src="/icon.png" alt="The Why Engine logo"><a class="brand" href="/">The Why Engine</a><nav><a href="/">Home</a><a href="/publish.html">Publisher</a><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a></nav></header><main>
+<h1>Signing you in…</h1>
+<p id="msg" class="lead">Finishing sign-in with TikTok.</p>
+</main><footer>© 2026 The Why Engine · Contact: <a href="https://github.com/TheWhyEngine/thewhyengine.github.io/issues">GitHub</a> · <a href="/terms.html">Terms of Service</a> · <a href="/privacy.html">Privacy Policy</a></footer>
+<script src="/config.js"></script>
+<script>
+(async function(){
+  var C = window.WHY_CONFIG, p = new URLSearchParams(location.search), msg = document.getElementById('msg');
+  function fail(t){ msg.innerHTML = '<span class="err">' + t + '</span> <a href="/publish.html">Try again</a>'; }
+  if (p.get('error')) return fail('TikTok sign-in was cancelled or failed (' + p.get('error') + ').');
+  if (!p.get('code') || p.get('state') !== sessionStorage.getItem('why_state')) return fail('Sign-in could not be confirmed.');
+  try {
+    var r = await fetch(C.HELPER + '/api/token', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({code: p.get('code'), redirect_uri: C.REDIRECT_URI})});
+    var j = await r.json();
+    if (!j.access_token) return fail('TikTok did not return access (' + (j.error_description || j.error || r.status) + ').');
+    sessionStorage.setItem('why_token', j.access_token);
+    sessionStorage.removeItem('why_state');
+    location.replace('/publish.html');
+  } catch (e) { fail('Could not reach the sign-in helper.'); }
+})();
+</script></body></html>

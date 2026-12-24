@@ -1,0 +1,121 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Why Engine Publisher</title><link rel="stylesheet" href="/style.css"><link rel="icon" href="/icon.png"></head><body><header><img src="/icon.png" alt="The Why Engine logo"><a class="brand" href="/">The Why Engine</a><nav><a href="/">Home</a><a href="/publish.html">Publisher</a><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a></nav></header><main>
+<h1>The Why Engine <span>Publisher</span></h1>
+
+<section id="signedOut">
+<p class="lead">Sign in with TikTok to review and publish The Why Engine's latest video to your account. Nothing is posted until you press Publish.</p>
+<p><button class="btn" id="login">Sign in with TikTok</button></p>
+<p class="small">You'll see TikTok's own screen asking you to allow access. We only ask for your basic profile and permission to post videos you approve. <a href="/privacy.html">Privacy Policy</a></p>
+</section>
+
+<section id="signedIn" hidden>
+<div class="card who"><img id="avatar" alt=""><div><div class="small">Posting to</div><b id="nick"></b> <span class="small" id="uname"></span></div><button class="btn ghost" id="logout" style="margin-left:auto">Sign out</button></div>
+
+<div class="grid">
+<div><video id="vid" controls playsinline muted></video><div class="small" id="dur"></div></div>
+<div>
+<label class="small" for="title">Caption</label>
+<textarea id="title" maxlength="2200"></textarea>
+
+<p><label class="small" for="privacy">Who can view this video</label>
+<select id="privacy"><option value="" selected disabled>Choose who can view</option></select></p>
+
+<div class="small">Allow users to</div>
+<label class="row" id="rowComment"><input type="checkbox" id="comment"> Comment</label>
+<label class="row" id="rowDuet"><input type="checkbox" id="duet"> Duet</label>
+<label class="row" id="rowStitch"><input type="checkbox" id="stitch"> Stitch</label>
+
+<div class="card">
+<label class="row"><input type="checkbox" id="disclose"> <b>Disclose video content</b></label>
+<div class="small">Turn on to say this video promotes goods or services in exchange for something of value.</div>
+<div id="discloseOpts" hidden>
+<label class="row"><input type="checkbox" id="yourBrand"> Your brand <span class="small">– you're promoting yourself or your own business. Labeled "Promotional content".</span></label>
+<label class="row"><input type="checkbox" id="branded"> Branded content <span class="small">– you're promoting another brand or a third party. Labeled "Paid partnership".</span></label>
+<div class="small" id="discloseHint"></div>
+</div>
+</div>
+
+<p class="small note">This video is labeled as AI-generated content on TikTok.</p>
+<p class="small" id="consent"></p>
+<p><button class="btn" id="publish" disabled>Publish</button></p>
+<p id="result" class="small"></p>
+</div>
+</div>
+</section>
+<p id="err" class="err"></p>
+</main><footer>© 2026 The Why Engine · Contact: <a href="https://github.com/TheWhyEngine/thewhyengine.github.io/issues">GitHub</a> · <a href="/terms.html">Terms of Service</a> · <a href="/privacy.html">Privacy Policy</a></footer>
+<script src="/config.js"></script>
+<script>
+(function(){
+  var C = window.WHY_CONFIG, $ = function(id){ return document.getElementById(id); };
+  var token = sessionStorage.getItem('why_token'), creator = null;
+  var MUC = '<a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank">Music Usage Confirmation</a>';
+  var BCP = '<a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank">Branded Content Policy</a>';
+  var LABELS = {PUBLIC_TO_EVERYONE:'Everyone', MUTUAL_FOLLOW_FRIENDS:'Friends', FOLLOWER_OF_CREATOR:'Followers', SELF_ONLY:'Only me'};
+
+  function api(path, body){
+    return fetch(C.HELPER + '/api/' + path, {method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer ' + token}, body: JSON.stringify(body || {})}).then(function(r){ return r.json(); });
+  }
+  function showErr(t){ $('err').textContent = t; }
+
+  $('login').onclick = function(){
+    var state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    sessionStorage.setItem('why_state', state);
+    location.href = 'https://www.tiktok.com/v2/auth/authorize/?' + new URLSearchParams({client_key: C.CLIENT_KEY, scope: C.SCOPES, response_type: 'code', redirect_uri: C.REDIRECT_URI, state: state});
+  };
+  $('logout').onclick = function(){ sessionStorage.removeItem('why_token'); location.reload(); };
+
+  function update(){
+    var disc = $('disclose').checked, yb = $('yourBrand').checked, bc = $('branded').checked;
+    $('discloseOpts').hidden = !disc;
+    if (!disc) { $('yourBrand').checked = $('branded').checked = false; yb = bc = false; }
+    // Branded content can't be private.
+    Array.prototype.forEach.call($('privacy').options, function(o){
+      if (o.value === 'SELF_ONLY') { o.disabled = bc; o.textContent = bc ? 'Only me (not available for branded content)' : 'Only me'; }
+    });
+    if (bc && $('privacy').value === 'SELF_ONLY') $('privacy').value = '';
+    $('discloseHint').textContent = disc && !yb && !bc ? 'Choose at least one option to publish.' :
+      (yb && bc ? 'Your video will be labeled "Paid partnership".' : bc ? 'Your video will be labeled "Paid partnership".' : yb ? 'Your video will be labeled "Promotional content".' : '');
+    $('consent').innerHTML = 'By posting, you agree to TikTok\'s ' + (bc ? BCP + ' and ' : '') + MUC + '.';
+    var tooLong = creator && $('vid').duration && $('vid').duration > creator.max_video_post_duration_sec;
+    $('publish').disabled = !$('privacy').value || (disc && !yb && !bc) || tooLong;
+  }
+  ['privacy','disclose','yourBrand','branded'].forEach(function(id){ $(id).onchange = update; });
+
+  $('publish').onclick = async function(){
+    $('publish').disabled = true;
+    $('result').innerHTML = 'Sending to TikTok…';
+    var j = await api('publish', {
+      video_url: C.VIDEO_URL, title: $('title').value, privacy_level: $('privacy').value,
+      disable_comment: !$('comment').checked, disable_duet: !$('duet').checked, disable_stitch: !$('stitch').checked,
+      brand_organic_toggle: $('yourBrand').checked, brand_content_toggle: $('branded').checked
+    });
+    if (!j.data || !j.data.publish_id) { $('result').innerHTML = '<span class="err">TikTok said: ' + ((j.error && (j.error.message || j.error.code)) || 'unknown error') + '</span>'; $('publish').disabled = false; return; }
+    $('result').innerHTML = 'Uploaded. TikTok is processing your video, which can take a few minutes to show on your profile…';
+    var id = j.data.publish_id, tries = 0;
+    (async function poll(){
+      var s = await api('status', {publish_id: id}), st = s.data && s.data.status;
+      if (st === 'PUBLISH_COMPLETE') { $('result').innerHTML = '<span class="ok">Published! Open TikTok to see it on your profile.</span>'; return; }
+      if (st === 'FAILED') { $('result').innerHTML = '<span class="err">TikTok could not publish it (' + (s.data.fail_reason || 'unknown') + ').</span>'; return; }
+      if (++tries < 40) setTimeout(poll, 5000); else $('result').innerHTML = 'Still processing. Check your TikTok profile in a few minutes.';
+    })();
+  };
+
+  if (!token) return;
+  $('signedOut').hidden = true; $('signedIn').hidden = false;
+  $('title').value = C.CAPTION;
+  $('vid').src = C.VIDEO_URL;
+  $('vid').onloadedmetadata = function(){ $('dur').textContent = Math.round($('vid').duration) + ' seconds'; update(); };
+  api('creator').then(function(j){
+    if (!j.data || (j.error && j.error.code !== 'ok')) { showErr('TikTok: ' + ((j.error && j.error.message) || 'could not load your posting settings') + '. Try signing in again.'); return; }
+    creator = j.data;
+    $('avatar').src = creator.creator_avatar_url; $('nick').textContent = creator.creator_nickname; $('uname').textContent = '@' + creator.creator_username;
+    creator.privacy_level_options.forEach(function(v){ var o = document.createElement('option'); o.value = v; o.textContent = LABELS[v] || v; $('privacy').appendChild(o); });
+    [['comment','rowComment','comment_disabled'],['duet','rowDuet','duet_disabled'],['stitch','rowStitch','stitch_disabled']].forEach(function(a){
+      if (creator[a[2]]) { $(a[0]).disabled = true; $(a[1]).classList.add('off'); $(a[1]).title = 'Turned off in your TikTok settings'; }
+    });
+    if ($('vid').duration > creator.max_video_post_duration_sec) showErr('This video is longer than your account can post (' + creator.max_video_post_duration_sec + ' seconds max).');
+    update();
+  });
+  update();
+})();
+</script></body></html>
